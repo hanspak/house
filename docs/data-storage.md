@@ -4,7 +4,7 @@
 
 ## 위치와 내용
 
-각 작업 폴더의 `storage/<자료>/` 아래에 저장한다. 자료는 trades, rents, supply, pipeline, moveins, extra다. Codex는 `.worktrees/codex/storage/`를 사용한다. 다른 worktree와 자동 동기화하지 않는다.
+각 작업 폴더의 `storage/<자료>/` 아래에 저장한다. 자료는 trades, rents, supply, pipeline, moveins, extra다. Codex는 `.worktrees/codex/storage/`, Copilot은 `.worktrees/copilot/storage/`를 사용한다. 다른 worktree와 자동 동기화하지 않는다.
 
 - `archive.sqlite3`: 파일 버전, 관측 이력, 개별 매매/전월세 기록.
 - `blobs/<SHA256>.gz`: 내용 해시에 대응하는 압축 파일. 같은 내용은 재사용하고 기존 버전을 삭제하지 않는다.

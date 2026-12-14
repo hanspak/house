@@ -150,7 +150,7 @@ cp cache/published/housing/rents.json.gz data/rents.json.gz
 python3 scripts/market_overview.py
 ```
 
-개발 변경은 검사·커밋 후 `python3 scripts/publish_dashboard.py`로 main에 통합하고 자동 게시합니다. 명령이 공개 페이지의 배포 커밋까지 확인합니다. Claude와 Codex에 매번 별도 배포 허락을 줄 필요는 없습니다.
+개발 변경은 검사·커밋 후 `python3 scripts/publish_dashboard.py`로 main에 통합하고 자동 게시합니다. 명령이 공개 페이지의 배포 커밋까지 확인합니다. Claude, Codex, Copilot에 매번 별도 배포 허락을 줄 필요는 없습니다.
 
 ### 수집 때 이전 월의 수치가 바뀌면
 

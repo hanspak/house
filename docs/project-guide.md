@@ -1,6 +1,6 @@
 # 공통 프로젝트 개발 규칙
 
-Claude와 Codex가 함께 참조하는 문서다. 매물 검색·등록 규칙과 기존 프로젝트 구조는 루트 `CLAUDE.md`에 유지한다. 동시 개발 절차는 `parallel-work.md`에 있다.
+Claude, Codex, Copilot이 함께 참조하는 문서다. 매물 검색·등록 규칙과 기존 프로젝트 구조는 루트 `CLAUDE.md`에 유지한다. 동시 개발 절차는 `parallel-work.md`에 있다.
 
 ## 소스와 데이터
 

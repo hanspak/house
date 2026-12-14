@@ -1,4 +1,4 @@
-"""Claude/Codex worktree를 만들고 로컬 입력 자료를 독립 복사한다."""
+"""Claude/Codex/Copilot worktree를 만들고 로컬 입력 자료를 독립 복사한다."""
 import argparse
 import json
 import shutil
@@ -26,7 +26,7 @@ def setup(root, skip_local_data=False):
     if not common.is_absolute():
         common = root / common
     root = common.resolve().parent
-    for role in ('claude', 'codex'):
+    for role in ('claude', 'codex', 'copilot'):
         target = root / '.worktrees' / role
         branch = f'work/{role}'
         if target.exists():
