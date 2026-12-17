@@ -185,8 +185,10 @@ jobs:
         continue-on-error: true
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          MOLIT_API_ATTEMPTS: "2"
-        run: python -u scripts/collection_runs.py --name trades --timeout 2100 --result cache/trades.json -- python -u scripts/molit_trades.py --workers 12 --upgrade-limit 6000
+          MOLIT_API_ATTEMPTS: "4"
+        # 동시 연결이 많으면 서버가 연결을 끊는 일이 잦아(RemoteDisconnected) 8개로 줄이고,
+        # 30분이 지나면 새 요청을 멈춰 35분 제한 안에 결과(누락 표시 포함)를 남긴다. 실패분은 스크립트가 끝에 한 번 더 받는다.
+        run: python -u scripts/collection_runs.py --name trades --timeout 2100 --result cache/trades.json -- python -u scripts/molit_trades.py --workers 8 --upgrade-limit 6000 --time-budget 1800
 
       - name: R-ONE trade volume
         continue-on-error: true

@@ -76,34 +76,68 @@ class AggregationTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
-    def test_cache_reuse_failure_metadata_and_alias_duplicate_counts(self):
-        regions = {'11110': {'province': '서울', 'district': '종로구'},
-                   '11111': {'province': '서울', 'district': '종로구'},
-                   '26110': {'province': '부산', 'district': '중구'}}
-        scope = {'서울': ['서울|종로구'], '부산': ['부산|중구']}
-        def fetch(key, kind, lawd, ym):
-            if kind == 'apt' and lawd == '26110' and ym == '202609':
-                raise RuntimeError('mock failure')
-            return [row(10000, ym[:4] + '-' + ym[4:])] * 2
-        with tempfile.TemporaryDirectory() as tmp, \
-             patch.object(collector, 'ROOT', tmp), \
+    REGIONS = {'11110': {'province': '서울', 'district': '종로구'},
+               '11111': {'province': '서울', 'district': '종로구'},
+               '26110': {'province': '부산', 'district': '중구'}}
+    SCOPE = {'서울': ['서울|종로구'], '부산': ['부산|중구']}
+
+    def run_collect(self, fetch, tmp, **kwargs):
+        with patch.object(collector, 'ROOT', tmp), \
              patch.object(collector, 'CACHE', str(Path(tmp) / 'cache/molit')), \
-             patch.object(collector, 'REGIONS', regions), \
-             patch('trade_regions.REGIONS', regions), \
-             patch.object(collector, 'districts', return_value=scope), \
+             patch.object(collector, 'REGIONS', self.REGIONS), \
+             patch('trade_regions.REGIONS', self.REGIONS), \
+             patch.object(collector, 'districts', return_value=self.SCOPE), \
              patch.object(collector, 'api_key', return_value='test'), \
              patch.object(collector, 'months_back', return_value=['202608', '202609']), \
              patch.object(collector, 'REFRESH_MONTHS', 1), \
+             patch.object(collector, 'RETRY_PAUSE', 0), \
              patch.object(collector, 'fetch', side_effect=fetch) as api:
             path = Path(collector.CACHE) / 'apt/11110_202608.json'
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps([row(10000)] * 2))
-            result = collector.collect(2, upgrade_limit=0)  # 이전 형식 캐시 다시 받기는 test_trade_signals에서 확인
-            self.assertEqual(api.call_count, 17)
+            # 이전 형식 캐시 다시 받기는 test_trade_signals에서 확인
+            return collector.collect(2, upgrade_limit=0, **kwargs), api.call_count
+
+    def test_cache_reuse_failure_metadata_and_alias_duplicate_counts(self):
+        def fetch(key, kind, lawd, ym):
+            if kind == 'apt' and lawd == '26110' and ym == '202609':
+                raise RuntimeError('mock failure')
+            return [row(10000, ym[:4] + '-' + ym[4:])] * 2
+        with tempfile.TemporaryDirectory() as tmp:
+            result, calls = self.run_collect(fetch, tmp)
+            self.assertEqual(calls, 18)  # 17건 + 계속 실패하는 1건의 재수집
             self.assertEqual(len(result['trades']['apt']['서울|종로구']), 4)
             self.assertEqual(result['missing']['apt']['부산|중구'], ['2026-09'])
             self.assertEqual(result['failed'], 1)
             self.assertTrue((Path(tmp) / 'cache/trades.json').exists())
+
+    def test_transient_failure_is_recovered_by_retry_pass(self):
+        seen = set()
+        def fetch(key, kind, lawd, ym):
+            if (kind, lawd, ym) == ('rh', '26110', '202609') and 'first' not in seen:
+                seen.add('first')
+                raise ConnectionError('RemoteDisconnected')
+            return [row(10000, ym[:4] + '-' + ym[4:])] * 2
+        with tempfile.TemporaryDirectory() as tmp:
+            result, calls = self.run_collect(fetch, tmp)
+            self.assertEqual(calls, 18)
+            self.assertEqual(result['failed'], 0)
+            self.assertEqual(result['missing'], {k: {} for k in collector.TYPES})
+            self.assertEqual(len(result['trades']['rh']['부산|중구']), 4)
+
+    def test_time_budget_stops_new_requests_but_keeps_cache(self):
+        def fetch(key, kind, lawd, ym):
+            raise AssertionError('시간 예산을 넘기면 API를 부르지 않아야 한다')
+        with tempfile.TemporaryDirectory() as tmp:
+            result, calls = self.run_collect(fetch, tmp, time_budget=-1)
+            self.assertEqual(calls, 0)
+            self.assertEqual(result['failed'], 17)
+            self.assertEqual(len(result['trades']['apt']['서울|종로구']), 2)  # 캐시는 그대로 사용
+
+    def test_backoff_grows_and_waits_longer_for_rate_limit(self):
+        with patch.object(collector.random, 'uniform', return_value=0):
+            self.assertEqual([collector.backoff(ConnectionError(), a) for a in range(5)], [3, 6, 12, 24, 30])
+            self.assertEqual(collector.backoff(Exception('HTTP Error 429'), 0), 10)
 
 
 class RoneTests(unittest.TestCase):
