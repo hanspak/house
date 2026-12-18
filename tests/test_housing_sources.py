@@ -13,6 +13,61 @@ import molit_rents
 from trade_regions import PROVINCES
 
 
+def rent_row(month):
+    return [month[:4] + '-' + month[4:] + '-01', 20000, 0, 59.0, '신규', 'A1', '아파트', '1', '3', '동', '2000']
+
+
+class RentCollectionTests(unittest.TestCase):
+    REGIONS = {'11110': {'province': '서울', 'district': '종로구'},
+               '26110': {'province': '부산', 'district': '중구'}}
+    SCOPE = {'서울': ['서울|종로구'], '부산': ['부산|중구']}
+
+    def run_collect(self, fetch, tmp, **kwargs):
+        with patch.object(molit_rents, 'ROOT', Path(tmp)), \
+             patch.object(molit_rents, 'REGIONS', self.REGIONS), \
+             patch('trade_regions.REGIONS', self.REGIONS), \
+             patch.object(molit_rents, 'districts', return_value=self.SCOPE), \
+             patch.object(molit_rents, 'api_key', return_value='test'), \
+             patch.object(molit_rents, 'months_back', return_value=['202608', '202609']), \
+             patch.object(molit_rents, 'RETRY_PAUSE', 0), \
+             patch.object(molit_rents, 'fetch', side_effect=fetch) as api:
+            return molit_rents.collect(2, workers=2, **kwargs), api.call_count
+
+    def test_transient_failure_is_recovered_and_published(self):
+        seen = set()
+        def fetch(key, code, month):
+            if (code, month) == ('26110', '202609') and not seen:
+                seen.add(1)
+                raise ConnectionError('RemoteDisconnected')
+            return [rent_row(month)]
+        with tempfile.TemporaryDirectory() as tmp:
+            data, calls = self.run_collect(fetch, tmp)
+            self.assertEqual(calls, 5)
+            self.assertEqual(data['failed'], 0)
+            self.assertEqual(data['values']['부산']['n'], [1, 1])
+            self.assertTrue((Path(tmp) / 'cache/published/housing/rents.json.gz').exists())
+
+    def test_persistent_failure_keeps_missing_and_is_not_published(self):
+        def fetch(key, code, month):
+            if (code, month) == ('26110', '202609'):
+                raise RuntimeError('mock failure')
+            return [rent_row(month)]
+        with tempfile.TemporaryDirectory() as tmp:
+            data, calls = self.run_collect(fetch, tmp)
+            self.assertEqual(calls, 5)  # 4건 + 계속 실패하는 1건의 재수집
+            self.assertEqual(data['failed'], 1)
+            self.assertEqual(data['values']['부산']['n'], [1, None])
+            self.assertFalse((Path(tmp) / 'cache/published/housing/rents.json.gz').exists())
+
+    def test_time_budget_stops_new_requests(self):
+        def fetch(key, code, month):
+            raise AssertionError('시간 예산을 넘기면 API를 부르지 않아야 한다')
+        with tempfile.TemporaryDirectory() as tmp:
+            data, calls = self.run_collect(fetch, tmp, time_budget=-1)
+            self.assertEqual(calls, 0)
+            self.assertEqual(data['failed'], 4)
+
+
 class RentTests(unittest.TestCase):
     def test_xml_preserves_contract_type_and_omits_invalid_amount(self):
         xml = ET.fromstring('''<response><items>

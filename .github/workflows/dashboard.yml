@@ -271,7 +271,7 @@ jobs:
     needs: deploy
     if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only))
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     concurrency:
       group: housing
       cancel-in-progress: false
@@ -307,11 +307,14 @@ jobs:
       - name: 공동주택 입주예정 갱신 (최대 2분)
         continue-on-error: true
         run: python -u scripts/collection_runs.py --name moveins --timeout 120 -- python -u scripts/housing_moveins.py
-      - name: 전국 전월세 갱신 (최대 20분)
+      - name: 전국 전월세 갱신 (최대 25분)
         continue-on-error: true
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        run: python -u scripts/collection_runs.py --name rents --timeout 1200 --result cache/rents.json -- python -u scripts/molit_rents.py --months 6 --workers 8
+          MOLIT_API_ATTEMPTS: "4"
+        # 실거래와 같이 연결 끊김은 점점 길게 쉬며 다시 시도하고, 끝에 실패분만 한 번 더 받는다.
+        # 21분이 지나면 새 요청을 멈춰 25분 제한 안에 결과(누락 표시 포함)를 남긴다.
+        run: python -u scripts/collection_runs.py --name rents --timeout 1500 --result cache/rents.json -- python -u scripts/molit_rents.py --months 6 --workers 8 --time-budget 1260
       - name: 받은 공급·임대차 캐시 보존
         if: always()
         uses: actions/cache/save@v4

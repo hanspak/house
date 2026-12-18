@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import statistics
 import time
@@ -11,12 +12,14 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from molit_trades import api_key, months_back, pace
+from molit_trades import api_key, backoff, months_back, pace
 from data_revisions import save_published
 from trade_regions import REGIONS, districts, region_id
 from data_archive import save_rows, save_cached_rows
 
 ROOT = Path(__file__).resolve().parents[1]
+RETRY_PAUSE = 60  # 본 수집 뒤 실패분을 다시 받기 전 쉬는 시간(초)
+RETRY_WORKERS = 2  # 실패분 재수집은 연결을 적게 열어 서버의 연결 끊김을 줄인다
 
 
 def parse_items(root):
@@ -44,7 +47,10 @@ def fetch(key, code, month):
         query = urllib.parse.urlencode({'serviceKey': key, 'LAWD_CD': code, 'DEAL_YMD': month,
                                         'pageNo': page, 'numOfRows': 1000})
         url = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent?' + query
-        for attempt in range(2):
+        attempts = int(os.environ.get('MOLIT_API_ATTEMPTS', '4'))
+        if not 1 <= attempts <= 6:
+            raise ValueError('MOLIT_API_ATTEMPTS는 1~6이어야 합니다')
+        for attempt in range(attempts):
             try:
                 pace('apt-rent')
                 with urllib.request.urlopen(url, timeout=30) as response:
@@ -52,10 +58,10 @@ def fetch(key, code, month):
                 if root.findtext('.//resultCode') not in ('000', '00'):
                     raise RuntimeError('아파트 전월세 API 응답 실패')
                 break
-            except Exception:
-                if attempt == 1:
+            except Exception as error:
+                if attempt == attempts - 1:
                     raise
-                time.sleep(3)
+                time.sleep(backoff(error, attempt))
         rows.extend(parse_items(root))
         if page * 1000 >= int(root.findtext('.//totalCount') or 0):
             return rows
@@ -90,12 +96,17 @@ def aggregate(months, by_region, missing):
     return result
 
 
-def collect(months=6, workers=8):
+def collect(months=6, workers=8, time_budget=None):
+    started = time.monotonic()
     key = api_key()
     yms = months_back(months)
     jobs = [(code, month) for code in REGIONS for month in yms]
     by_region = {region_id(code): [] for code in REGIONS}
-    missing, counters, failures = {}, {}, 0
+    missing, counters = {}, {}
+
+    def over_budget():
+        return time_budget is not None and time.monotonic() - started > time_budget
+
     def one(job):
         code, month = job
         path = ROOT / 'cache/molit-rents' / f'{code}_{month}.json'
@@ -104,6 +115,9 @@ def collect(months=6, workers=8):
                 rows = json.loads(path.read_text())
                 save_cached_rows(ROOT, 'rents', 'apt', code, month, rows, path)
                 return job, rows
+            # 시간 예산을 넘기면 새 API 요청은 시작하지 않는다. 건너뛴 작업은 실패로 남는다.
+            if over_budget():
+                return job, None
             if path.exists():
                 save_cached_rows(ROOT, 'rents', 'apt', code, month, json.loads(path.read_text()), path)
             rows = fetch(key, code, month)
@@ -113,22 +127,39 @@ def collect(months=6, workers=8):
             part.write_text(json.dumps(rows, ensure_ascii=False))
             part.replace(path)
             return job, rows
-        except Exception as error:
+        except Exception:
             return job, None
+
+    results = {}
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        for i, ((code, month), rows) in enumerate(executor.map(one, jobs), 1):
-            region = region_id(code)
-            if rows is None:
-                failures += 1
-                missing.setdefault(region, []).append(f'{month[:4]}-{month[4:]}')
-            else:
-                seen = counters.setdefault(region, Counter())
-                batch = Counter(tuple(r) for r in rows)
-                for row, n in batch.items():
-                    by_region[region].extend([list(row)] * max(0, n - seen[row]))
-                    seen[row] = max(seen[row], n)
+        for i, (job, rows) in enumerate(executor.map(one, jobs), 1):
+            results[job] = rows
             if i % 100 == 0:
-                print(f'전월세 수집 {i}/{len(jobs)} · 실패 {failures}', flush=True)
+                print(f'전월세 수집 {i}/{len(jobs)} · 실패 {sum(r is None for r in results.values())}', flush=True)
+    # 서버가 연결을 끊는 일시적 실패가 많아, 실패분만 잠시 쉬었다가 연결을 적게 열어 한 번 더 받는다.
+    retry = [job for job in jobs if results[job] is None]
+    if retry and not over_budget():
+        print(f'전월세 실패 {len(retry)}건을 {RETRY_PAUSE}초 뒤 동시 {RETRY_WORKERS}개로 다시 받습니다.', flush=True)
+        time.sleep(RETRY_PAUSE)
+        with ThreadPoolExecutor(max_workers=min(workers, RETRY_WORKERS)) as executor:
+            for job, rows in executor.map(one, retry):
+                results[job] = rows
+        left = sum(results[job] is None for job in retry)
+        print(f'전월세 재수집 결과: {len(retry) - left}건 성공, {left}건 실패', flush=True)
+    # 결과는 작업 순서대로 합쳐 재수집 여부와 관계없이 중복 제거 결과가 같게 한다.
+    failures = 0
+    for code, month in jobs:
+        rows = results[(code, month)]
+        region = region_id(code)
+        if rows is None:
+            failures += 1
+            missing.setdefault(region, []).append(f'{month[:4]}-{month[4:]}')
+        else:
+            seen = counters.setdefault(region, Counter())
+            batch = Counter(tuple(r) for r in rows)
+            for row, n in batch.items():
+                by_region[region].extend([list(row)] * max(0, n - seen[row]))
+                seen[row] = max(seen[row], n)
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
     ms = [f'{m[:4]}-{m[4:]}' for m in yms]
     data = {'schema_version': 1, 'months': ms, 'collected': now.strftime('%Y-%m-%d %H:%M KST'),
@@ -149,7 +180,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--months', type=int, default=6)
     parser.add_argument('--workers', type=int, default=8)
+    parser.add_argument('--time-budget', type=int, default=None,
+                        help='이 초가 지나면 새 API 요청을 시작하지 않는다(실행 제한 시간 안에 결과 파일을 남기기 위해)')
     args = parser.parse_args()
     if args.months < 1 or args.workers < 1:
         parser.error('months와 workers는 1 이상이어야 합니다')
-    collect(args.months, args.workers)
+    collect(args.months, args.workers, args.time_budget)
