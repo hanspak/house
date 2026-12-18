@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 import xml.etree.ElementTree as ET
 
 import openpyxl
@@ -31,7 +32,8 @@ class RentCollectionTests(unittest.TestCase):
              patch.object(molit_rents, 'months_back', return_value=['202608', '202609']), \
              patch.object(molit_rents, 'RETRY_PAUSE', 0), \
              patch.object(molit_rents, 'fetch', side_effect=fetch) as api:
-            return molit_rents.collect(2, workers=2, **kwargs), api.call_count
+            kwargs.setdefault('workers', 2)
+            return molit_rents.collect(2, **kwargs), api.call_count
 
     def test_transient_failure_is_recovered_and_published(self):
         seen = set()
@@ -58,6 +60,14 @@ class RentCollectionTests(unittest.TestCase):
             self.assertEqual(data['failed'], 1)
             self.assertEqual(data['values']['부산']['n'], [1, None])
             self.assertFalse((Path(tmp) / 'cache/published/housing/rents.json.gz').exists())
+
+    def test_connection_failures_stop_new_requests_early(self):
+        def fetch(key, code, month):
+            raise urllib.error.URLError('connection refused')
+        with tempfile.TemporaryDirectory() as tmp, patch('molit_trades.CONNECT_FAIL_LIMIT', 2):
+            data, calls = self.run_collect(fetch, tmp, workers=1)
+            self.assertEqual(calls, 2)
+            self.assertEqual(data['failed'], 4)
 
     def test_time_budget_stops_new_requests(self):
         def fetch(key, code, month):

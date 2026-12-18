@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from molit_trades import api_key, backoff, months_back, pace
+from molit_trades import ConnectBreaker, api_key, backoff, months_back, pace
 from data_revisions import save_published
 from trade_regions import REGIONS, districts, region_id
 from data_archive import save_rows, save_cached_rows
@@ -103,6 +103,7 @@ def collect(months=6, workers=8, time_budget=None):
     jobs = [(code, month) for code in REGIONS for month in yms]
     by_region = {region_id(code): [] for code in REGIONS}
     missing, counters = {}, {}
+    breaker = ConnectBreaker()
 
     def over_budget():
         return time_budget is not None and time.monotonic() - started > time_budget
@@ -115,12 +116,17 @@ def collect(months=6, workers=8, time_budget=None):
                 rows = json.loads(path.read_text())
                 save_cached_rows(ROOT, 'rents', 'apt', code, month, rows, path)
                 return job, rows
-            # 시간 예산을 넘기면 새 API 요청은 시작하지 않는다. 건너뛴 작업은 실패로 남는다.
-            if over_budget():
+            # 시간 예산을 넘겼거나 연결 실패가 이어져 멈춘 뒤에는 새 API 요청을 시작하지 않는다. 건너뛴 작업은 실패로 남는다.
+            if over_budget() or breaker.tripped:
                 return job, None
             if path.exists():
                 save_cached_rows(ROOT, 'rents', 'apt', code, month, json.loads(path.read_text()), path)
-            rows = fetch(key, code, month)
+            try:
+                rows = fetch(key, code, month)
+            except Exception as error:
+                breaker.failure(error)
+                raise
+            breaker.success()
             save_rows(ROOT, 'rents', 'apt', code, month, rows)
             path.parent.mkdir(parents=True, exist_ok=True)
             part = path.with_suffix('.part')
@@ -138,7 +144,7 @@ def collect(months=6, workers=8, time_budget=None):
                 print(f'전월세 수집 {i}/{len(jobs)} · 실패 {sum(r is None for r in results.values())}', flush=True)
     # 서버가 연결을 끊는 일시적 실패가 많아, 실패분만 잠시 쉬었다가 연결을 적게 열어 한 번 더 받는다.
     retry = [job for job in jobs if results[job] is None]
-    if retry and not over_budget():
+    if retry and not over_budget() and not breaker.tripped:
         print(f'전월세 실패 {len(retry)}건을 {RETRY_PAUSE}초 뒤 동시 {RETRY_WORKERS}개로 다시 받습니다.', flush=True)
         time.sleep(RETRY_PAUSE)
         with ThreadPoolExecutor(max_workers=min(workers, RETRY_WORKERS)) as executor:

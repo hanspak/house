@@ -1,12 +1,14 @@
 """전국 실거래 집계·누락·코드 개편·기존 캐시 회귀 검사. 외부 API를 호출하지 않는다."""
 import copy
 import gzip
+import http.client
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import kb_trades_dashboard as dashboard
@@ -133,6 +135,29 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(calls, 0)
             self.assertEqual(result['failed'], 17)
             self.assertEqual(len(result['trades']['apt']['서울|종로구']), 2)  # 캐시는 그대로 사용
+
+    def test_connection_failures_stop_new_requests_early(self):
+        def fetch(key, kind, lawd, ym):
+            raise urllib.error.URLError('connection refused')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(collector, 'CONNECT_FAIL_LIMIT', 3):
+            result, calls = self.run_collect(fetch, tmp, workers=1)
+            self.assertEqual(calls, 3)  # 3건 연달아 실패한 뒤 남은 요청과 재수집은 하지 않는다
+            self.assertEqual(result['failed'], 17)
+            self.assertEqual(len(result['trades']['apt']['서울|종로구']), 2)  # 캐시는 그대로 사용
+
+    def test_dropped_connections_and_http_errors_do_not_trip_breaker(self):
+        breaker = collector.ConnectBreaker(limit=2)
+        for error in (http.client.RemoteDisconnected('x'), ConnectionResetError(),
+                      urllib.error.HTTPError('u', 500, 'x', None, None), RuntimeError('x')):
+            breaker.failure(error)
+            breaker.failure(error)
+        self.assertFalse(breaker.tripped)
+        breaker.failure(urllib.error.URLError('x'))
+        breaker.success()
+        breaker.failure(TimeoutError())
+        self.assertFalse(breaker.tripped)
+        breaker.failure(urllib.error.URLError('x'))
+        self.assertTrue(breaker.tripped)
 
     def test_backoff_grows_and_waits_longer_for_rate_limit(self):
         with patch.object(collector.random, 'uniform', return_value=0):

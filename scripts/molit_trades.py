@@ -21,6 +21,7 @@ import random
 import sys
 import time
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -50,6 +51,40 @@ def backoff(error, attempt):
     """재시도 전 대기 시간(초). 429는 길게, 연결 끊김·시간 초과·5xx는 점점 길게 쉬고 지터를 더한다."""
     base = 10 if "429" in str(error) else 3
     return min(30, base * 2 ** attempt) + random.uniform(0, 1)
+
+
+CONNECT_FAIL_LIMIT = 24  # 연결 자체가 안 되는 실패가 이만큼 연달아 나면 새 요청을 멈춘다
+
+
+def is_connect_error(error):
+    """서버에 연결하지 못한 실패인가. HTTP 응답 오류와 연결 후 끊김(RemoteDisconnected)은 재시도할 만하므로 제외한다."""
+    if isinstance(error, urllib.error.HTTPError):
+        return False
+    return isinstance(error, (urllib.error.URLError, TimeoutError))
+
+
+class ConnectBreaker:
+    """연결 실패가 연달아 이어지면 수집을 일찍 멈추게 한다. 성공 한 번이면 다시 센다."""
+
+    def __init__(self, limit=None):
+        self.limit = CONNECT_FAIL_LIMIT if limit is None else limit
+        self.streak = 0
+        self.tripped = False
+        self.lock = threading.Lock()
+
+    def success(self):
+        with self.lock:
+            self.streak = 0
+
+    def failure(self, error):
+        with self.lock:
+            if not is_connect_error(error):
+                self.streak = 0
+                return
+            self.streak += 1
+            if self.streak >= self.limit and not self.tripped:
+                self.tripped = True
+                print(f"API 서버 연결 실패가 {self.streak}건 연달아 나 새 요청을 멈춥니다(남은 요청은 실패로 남김).", flush=True)
 
 
 def pace(kind):
@@ -183,21 +218,27 @@ def collect(months=24, workers=4, cached_only=False, upgrade_limit=1500, time_bu
     missing = {k: {} for k in TYPES}
     counts = {k: {} for k in TYPES}
     errors = {}
+    breaker = ConnectBreaker()
 
     def over_budget():
         return time_budget is not None and time.monotonic() - started > time_budget
 
     def safe(job):
-        # 시간 예산을 넘기면 새 API 요청은 시작하지 않는다(캐시만 쓰는 작업은 계속). 건너뛴 작업은 실패로 남는다.
-        if over_budget() and not cached_only:
+        # 시간 예산을 넘겼거나 연결 실패가 이어져 멈춘 뒤에는 새 API 요청을 시작하지 않는다(캐시만 쓰는 작업은 계속).
+        # 건너뛴 작업은 실패로 남는다.
+        stop = "TimeBudgetExceeded" if over_budget() else "ConnectionAborted" if breaker.tripped else None
+        if stop and not cached_only:
             path = os.path.join(CACHE, job[0], f"{job[1]}_{job[2]}.json")
             if job[2] in refresh or job in upgrade or not os.path.exists(path):
-                errors[job] = "TimeBudgetExceeded"
+                errors[job] = stop
                 return job, None
         try:
-            return one(job)
+            result = one(job)
+            breaker.success()
+            return result
         except Exception as e:  # 한 달치가 실패해도 나머지는 계속 (끝에 한 번 더, 그래도 안 되면 다음 실행 때 다시 받음)
             errors[job] = type(e).__name__
+            breaker.failure(e)
             return job, None
 
     def merge(job, rows):
@@ -224,7 +265,7 @@ def collect(months=24, workers=4, cached_only=False, upgrade_limit=1500, time_bu
                 print(f"실거래 수집 진행: {i}/{len(jobs)} (실패 {len(errors)}건)", flush=True)
     # 서버가 연결을 끊는 일시적 실패가 많아, 실패분만 잠시 쉬었다가 연결을 적게 열어 한 번 더 받는다.
     retry = [job for job in jobs if results[job] is None]
-    if retry and not cached_only and not over_budget():
+    if retry and not cached_only and not over_budget() and not breaker.tripped:
         print(f"실패 {len(retry)}건을 {RETRY_PAUSE}초 뒤 동시 {RETRY_WORKERS}개로 다시 받습니다.", flush=True)
         time.sleep(RETRY_PAUSE)
         for job in retry:
