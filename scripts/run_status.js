@@ -10,9 +10,12 @@
   return host.endsWith('.github.io')&&seg?host.split('.')[0]+'/'+seg:'hanspak/house';
  }
  const kst=s=>s?new Date(s).toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,16):'';
- // 수집 실행 = 예약 실행 또는 사람이 누른 수동 실행. 수집 후 자동으로 뜨는 게시 전용 실행(봇이 시작)은 제외한다.
- const isCollection=r=>r.event==='schedule'||(r.event==='workflow_dispatch'&&r.triggering_actor?.login!==BOT);
- const isPublish=r=>r.event==='workflow_dispatch'&&r.triggering_actor?.login===BOT;
+ // 수집 실행 = 예약 실행, 사람이 누른 수동 실행, 접속 실패 뒤 봇이 띄운 재수집 실행(이름에 '재수집').
+ // 수집 후 자동으로 뜨는 게시 전용 실행(봇이 시작)은 제외한다.
+ const RETRY='재수집';
+ const isRetry=r=>r.event==='workflow_dispatch'&&r.triggering_actor?.login===BOT&&(r.display_title||'').includes(RETRY);
+ const isCollection=r=>r.event==='schedule'||(r.event==='workflow_dispatch'&&r.triggering_actor?.login!==BOT)||isRetry(r);
+ const isPublish=r=>r.event==='workflow_dispatch'&&r.triggering_actor?.login===BOT&&!isRetry(r);
  function summarize(runs,jobs,now){
   const run=runs.find(isCollection);
   if(!run)return {state:'none',text:'최근 수집 실행 기록이 없습니다.'};

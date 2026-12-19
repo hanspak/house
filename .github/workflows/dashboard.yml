@@ -5,7 +5,14 @@
 # 필요한 저장소 Secrets: KB_SA_KEY_JSON (서비스 계정 키 JSON 전체), KB_DRIVE_FOLDER_ID,
 #                        DATA_GO_KR_KEY, RONE_KEY, ECOS_KEY (별도 데이터 갱신 작업에서 사용)
 # 예약·수동 실행은 게시 → 수집(refresh·housing) → 수집 성공 시 게시 전용 실행(publish_only)을 다시 띄워 바로 반영한다.
+# 실행 서버가 공공데이터 서버에 아예 접속하지 못해 수집이 실패하면, 그 수집만 새 실행 서버에서 한 번 더 돌린다(retry).
 name: 국면판 갱신
+# 실행 목록에서 구분되도록 수동 실행 종류를 이름에 붙인다. 화면의 실행 상태(run_status.js)는 '재수집'으로 재실행을 알아본다.
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && inputs.retry != '' && inputs.retry != 'none' && format('국면판 갱신 · 연결 실패 재수집({0})', inputs.retry)
+  || github.event_name == 'workflow_dispatch' && inputs.publish_only && '국면판 갱신 · 게시 전용'
+  || github.event_name == 'push' && github.event.head_commit.message
+  || '국면판 갱신' }}
 
 on:
   schedule:
@@ -17,6 +24,11 @@ on:
         description: "수집 없이 저장된 자료로 화면만 다시 게시"
         type: boolean
         default: false
+      retry:
+        description: "연결 실패 재실행용: 다시 돌릴 수집 (none이면 전체)"
+        type: choice
+        options: [none, trades, housing, all]
+        default: none
   push:
     branches: [main]
     paths:
@@ -156,9 +168,11 @@ jobs:
     # 수집 실패·시간 초과가 화면 게시를 막지 않도록 배포 완료 후 갱신한다.
     # 게시가 취소·실패해도 수집은 진행한다(always).
     needs: deploy
-    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only))
+    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only && inputs.retry != 'housing'))
     runs-on: ubuntu-latest
     timeout-minutes: 80
+    outputs:
+      unreachable: ${{ steps.probe.outputs.reachable == 'false' }}
     concurrency:
       group: refresh
       cancel-in-progress: false
@@ -190,6 +204,11 @@ jobs:
         # 동시 8개는 2026-12-17 실행에서 30분 안에 끝나지 않아 12개로 유지한다.
         # 40분이 지나면 새 요청을 멈춰 45분 제한 안에 결과(누락 표시 포함)를 남긴다. 실패분은 스크립트가 끝에 한 번 더 받는다.
         run: python -u scripts/collection_runs.py --name trades --timeout 2700 --result cache/trades.json -- python -u scripts/molit_trades.py --workers 12 --upgrade-limit 6000 --time-budget 2400
+
+      - name: 실패 시 국토부 API 서버 접속 확인
+        id: probe
+        if: steps.collect.outcome == 'failure'
+        run: python -u scripts/api_probe.py apis.data.go.kr >> "$GITHUB_OUTPUT"
 
       - name: R-ONE trade volume
         continue-on-error: true
@@ -269,9 +288,11 @@ jobs:
   housing:
     # 공급·임대차 수집은 기존 실거래 수집과 독립 실행하여 게시를 지연시키지 않는다.
     needs: deploy
-    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only))
+    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only && inputs.retry != 'trades'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    outputs:
+      unreachable: ${{ steps.probe.outputs.reachable == 'false' }}
     concurrency:
       group: housing
       cancel-in-progress: false
@@ -299,15 +320,19 @@ jobs:
           key: housing-${{ github.run_id }}
           restore-keys: housing-
       - name: 공식 미분양 갱신 (최대 5분)
+        id: supply
         continue-on-error: true
         run: python -u scripts/collection_runs.py --name supply --timeout 300 -- python -u scripts/housing_supply.py
       - name: 아파트 공급 단계 갱신 (최대 5분)
+        id: pipeline
         continue-on-error: true
         run: python -u scripts/collection_runs.py --name pipeline --timeout 300 -- python -u scripts/housing_pipeline.py
       - name: 공동주택 입주예정 갱신 (최대 2분)
+        id: moveins
         continue-on-error: true
         run: python -u scripts/collection_runs.py --name moveins --timeout 120 -- python -u scripts/housing_moveins.py
       - name: 전국 전월세 갱신 (최대 25분)
+        id: rents
         continue-on-error: true
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
@@ -315,6 +340,10 @@ jobs:
         # 실거래와 같이 연결 끊김은 점점 길게 쉬며 다시 시도하고, 끝에 실패분만 한 번 더 받는다.
         # 21분이 지나면 새 요청을 멈춰 25분 제한 안에 결과(누락 표시 포함)를 남긴다.
         run: python -u scripts/collection_runs.py --name rents --timeout 1500 --result cache/rents.json -- python -u scripts/molit_rents.py --months 6 --workers 8 --time-budget 1260
+      - name: 실패 시 공공데이터 서버 접속 확인
+        id: probe
+        if: steps.supply.outcome == 'failure' || steps.pipeline.outcome == 'failure' || steps.moveins.outcome == 'failure' || steps.rents.outcome == 'failure'
+        run: python -u scripts/api_probe.py apis.data.go.kr stat.molit.go.kr >> "$GITHUB_OUTPUT"
       - name: 받은 공급·임대차 캐시 보존
         if: always()
         uses: actions/cache/save@v4
@@ -356,3 +385,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run dashboard.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f publish_only=true
+
+  retry-collection:
+    # 접속 불가는 실행 서버 하나의 네트워크 문제인 경우가 많아(2026-12-18, 12-19), 새 실행 서버에서 해당 수집만 한 번 더 돌린다.
+    # 재실행(retry != none)에서는 다시 재실행하지 않는다.
+    needs: [refresh, housing]
+    if: >-
+      always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.retry == 'none'))
+      && (needs.refresh.outputs.unreachable == 'true' || needs.housing.outputs.unreachable == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: 접속 실패한 수집을 새 실행 서버에서 재실행
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRADES: ${{ needs.refresh.outputs.unreachable }}
+          HOUSING: ${{ needs.housing.outputs.unreachable }}
+        run: |
+          if [ "$TRADES" = true ] && [ "$HOUSING" = true ]; then target=all
+          elif [ "$TRADES" = true ]; then target=trades
+          else target=housing; fi
+          echo "재실행 대상: $target"
+          gh workflow run dashboard.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f retry=$target

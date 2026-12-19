@@ -28,3 +28,9 @@ test('cancelled collection jobs are reported as not run',()=>{
  const r=R.summarize([run({conclusion:'cancelled'})],[job('refresh',{conclusion:'cancelled'}),job('housing',{conclusion:'cancelled'})],0);
  assert.equal(r.state,'idle');assert.match(r.text,/수집 단계 미실행\(cancelled\)/);
 });
+test('bot retry run after a connection failure counts as a collection run',()=>{
+ const bot={event:'workflow_dispatch',triggering_actor:{login:'github-actions[bot]'}};
+ const runs=[run({...bot,id:4,display_title:'국면판 갱신 · 게시 전용',created_at:'2026-10-10T06:40:00Z',updated_at:'2026-10-10T06:43:00Z'}),run({...bot,id:3,display_title:'국면판 갱신 · 연결 실패 재수집(housing)',created_at:'2026-10-10T05:40:00Z',run_started_at:'2026-10-10T05:40:00Z'}),run()];
+ const r=R.summarize(runs,[job('housing',{},[step('전국 전월세 갱신 (최대 25분)')])],0);
+ assert.match(r.text,/2026-10-10 14:40 시작/);assert.match(r.text,/화면 반영 2026-10-10 15:43/);
+});
