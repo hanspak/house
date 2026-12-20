@@ -59,6 +59,7 @@ python3 scripts/kb_dashboard.py
 python3 scripts/kb_monthly_dashboard.py
 python3 scripts/kb_trades_dashboard.py --snapshot
 python3 scripts/market_overview.py
+python3 scripts/market_compare.py
 ```
 
 사용자가 검증 후 자동 배포를 허용했다. 자신의 담당 변경을 커밋한 후 `python3 scripts/publish_dashboard.py`를 실행한다. 검사 → main fast-forward 통합 → push → Pages 및 공개 페이지의 커밋 일치 확인 순서다. 공통 Git 잠금으로 동시 배포를 막으며 미커밋 변경·분기 충돌 시 덮어쓰지 않고 중단한다.
@@ -198,6 +199,8 @@ GitHub API가 HTTP 429 또는 Remaining=0인 403을 반환하면 추가 API 조�
 - 매매/전월세는 프로세스 종료 코드뿐 아니라 결과의 failed도 검사한다. 일부 수집 실패를 성공으로 기록하지 않는다. 수집 성공은 게시 성공이나 공식 공표의 최신성을 뜻하지 않는다.
 - Actions에서 매매 이후 R-ONE 거래량·미분양·ECOS를 각각 독립 단계로 실행한다. 각 보조자료는 최대 5분이며 매매 실패에도 실행한다. 보조자료 실패는 기존 자료를 보존하고 다른 자료 수집을 막지 않는다.
 - `market_extra.py --source apt_trades|unsold|rates`는 개별 자료를 `cache/published/extra/<자료>.json`에 저장한다. load_extra()가 정상 캐시·게시 집계·기본 자료 중 자료별 최신 수집일을 선택하고 원래 수집일을 유지한다. 형식 오류·빈 응답으로 정상 자료를 교체하지 않는다.
+- `rone_prices.py`는 R-ONE 주간·월간 아파트 매매·전세가격지수를 `cache/published/rone_prices.json`에 저장한다. 매번 최근 주간 8주·월간 6개월을 다시 받고, 시간 예산이 남으면 저장된 가장 이른 시점 앞 구간(주간 26주·월간 36개월)을 더 받아 2019-01까지 채운다. 주간·월간 중 실패한 쪽은 이전 자료를 유지한다. 통계표 ID는 2026-12 R-ONE 통계표 목록에서 확인했다(스크립트 상단).
+- 시세·실거래 비교 화면(`market_compare.py`)은 KB 주간·월간(overview-input), R-ONE 가격지수, 실거래 주간·월간 집계(`compare_data.molit_series`, 게시용 실거래 집계의 `compare_trades`)를 공통 지역 키(`서울`, `서울|강남구`, 도는 `경기|수원시`)로 맞춘다. 지역 이름 맞춤 규칙은 `compare_data.py`에 있다. 지수는 화면에서 기간 첫 시점=100으로 다시 맞추며 자료가 없는 출처는 '자료 없음'으로 표시하고 상위 지역 값으로 대신하지 않는다.
 - 실거래 snapshot 생성도 최신 보조자료를 병합한다. 새 매매 집계가 없어도 다음 배포에서 새 금리/거래량/미분양을 표시하며 회복률·출처 날짜를 재계산한다. 매매 집계의 수집일은 바꾸지 않는다.
 - 종합 화면의 수집 실행 상태는 화면 생성 시점 기준이다. 이력 도입 전 실행은 추정하지 않는다. Actions 캐시로 보존하며 캐시 소실 시 실행 이력의 영구 복원은 보장하지 않는다. housing은 자기 자료 4개의 상태 파일만 복원해 다른 작업의 상태를 덮어쓰지 않는다.
 

@@ -68,7 +68,7 @@ jobs:
           node-version: "22"
 
       - name: 대시보드 지표·지역 비교 계산 검사
-        run: node --test tests/market_analysis.test.cjs tests/overview_comparison.test.cjs tests/profile_loader.test.cjs tests/trade_composition.test.cjs tests/run_status.test.cjs
+        run: node --test tests/market_analysis.test.cjs tests/overview_comparison.test.cjs tests/profile_loader.test.cjs tests/trade_composition.test.cjs tests/run_status.test.cjs tests/compare_analysis.test.cjs
 
       - name: 전국 실거래 집계 검사
         run: python -m unittest discover -s tests -v
@@ -117,6 +117,10 @@ jobs:
       - name: 관심 지역 종합 화면 생성
         run: python scripts/market_overview.py
 
+      # KB 주간·월간(위 단계에서 저장한 입력), R-ONE 가격지수, 국토부 주간·월간 집계를 한 화면에 모은다.
+      - name: 시세·실거래 비교 화면 생성
+        run: python scripts/market_compare.py
+
       - name: 자료 기준일 점검
         id: fresh
         run: python scripts/kb_status.py check >> "$GITHUB_OUTPUT"
@@ -128,6 +132,7 @@ jobs:
           cp dashboard/monthly.html _site/monthly.html
           cp dashboard/trades.html _site/trades.html
           cp dashboard/overview.html _site/overview.html
+          cp dashboard/compare.html _site/compare.html
           cp -R dashboard/trades-data _site/trades-data
           cp -R dashboard/overview-data _site/overview-data
           cp dashboard/kb_dashboard_*.html dashboard/monthly_*.html dashboard/status.json _site/
@@ -234,6 +239,13 @@ jobs:
         env:
           RONE_KEY: ${{ secrets.RONE_KEY }}
         run: python -u scripts/collection_runs.py --name unsold --timeout 300 -- python -u scripts/market_extra.py --source unsold
+
+      # 주간·월간 아파트 매매·전세가격지수. 최근 구간을 다시 받고 남는 시간에 2019년까지 과거를 조금씩 채운다.
+      - name: R-ONE 가격지수 (주간·월간)
+        continue-on-error: true
+        env:
+          RONE_KEY: ${{ secrets.RONE_KEY }}
+        run: python -u scripts/collection_runs.py --name rone_prices --timeout 420 -- python -u scripts/rone_prices.py --time-budget 240
 
       - name: ECOS rates
         id: rates

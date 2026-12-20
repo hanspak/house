@@ -36,6 +36,10 @@ house/
 │  ├─ market_extra.py            # 부동산원 R-ONE 아파트 거래량, 한국은행 ECOS 금리 (cache/extra.json)
 │  ├─ kb_trades_dashboard.py     # 실거래·거래량·금리 HTML 생성
 │  ├─ trades_template.html       # 실거래·거래량·금리 화면 템플릿
+│  ├─ rone_prices.py             # 부동산원 R-ONE 주간·월간 아파트 매매·전세가격지수 (cache/published/rone_prices.json)
+│  ├─ compare_data.py            # KB·R-ONE·실거래 공통 지역 키, 실거래 주간·월간 집계
+│  ├─ market_compare.py          # 시세·실거래 비교 HTML(compare.html) 생성
+│  ├─ compare_template.html      # 시세·실거래 비교 화면 템플릿 (계산은 compare_analysis.js)
 │  ├─ kb_drive.py                # 구글 드라이브에서 최신 주간·월간 주택·월간 오피스텔 파일 내려받기 (서비스 계정)
 │  └─ kb_status.py               # 자료 기준일 기록(dashboard/status.json)과 오래됨 점검
 ├─ .github/workflows/dashboard.yml  # 매일 드라이브 최신 파일로 주간(index)·월간(monthly) 대시보드 → GitHub Pages

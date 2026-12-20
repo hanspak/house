@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="build-commit" content="/*BUILD_SHA*/"><title>시세·실거래 비교</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f9;--surface:#fff;--ink:#202630;--muted:#667080;--line:#dce0e8;--grid:#e7e7e7;--axis:#c2c2c2;--accent:#285e90;--up:#bb3940;--down:#326cbd;--s1:#257de0;--s2:#f47230;--s3:#00b894;--band:rgba(102,112,128,.10)}
+@media(prefers-color-scheme:dark){:root{--bg:#171a20;--surface:#222630;--ink:#edf0f7;--muted:#a8b0c0;--line:#383f4d;--grid:#303540;--axis:#4a5160;--accent:#9bc9f5;--up:#f08b90;--down:#8cb7ef;--s1:#338ced;--s2:#e76624;--s3:#00a888;--band:rgba(168,176,192,.12)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;line-height:1.6}.wrap{max-width:1240px;margin:auto;padding:28px 22px 60px}
+a{color:var(--accent)}button,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px}button{cursor:pointer}button:hover{border-color:var(--accent)}button[aria-pressed=true]{background:var(--ink);color:var(--surface)}button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}select:disabled{opacity:.5}
+nav,.controls,.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{font-size:13px;margin-bottom:24px}nav a{border:1px solid var(--line);border-radius:30px;padding:4px 12px;text-decoration:none}nav a[aria-current]{background:var(--ink);color:var(--surface)}
+h1{font-size:30px;line-height:1.3;margin:8px 0}h2{font-size:20px;margin:30px 0 10px}.label,.note,.lede{color:var(--muted)}.label{font-size:13px;margin:0}.note{font-size:13px}.lede{max-width:900px}
+.controls{margin:18px 0 6px}.group{display:flex;gap:4px;align-items:center}.group>span{font-size:13px;color:var(--muted);margin-right:4px}.sep{width:1px;height:28px;background:var(--line);margin:0 6px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:12px;min-width:0}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;margin:0 0 8px;align-items:center}.legend span,.legend .key{display:inline-flex;gap:6px;align-items:center}.legend .key{padding:3px 10px;border-radius:30px;font-size:13px}.legend .key[aria-pressed=true]{background:var(--surface);color:var(--ink)}.legend .key[aria-pressed=false]{opacity:.5;text-decoration:line-through}.legend i{display:inline-block;width:16px;height:3px;border-radius:2px}.legend em{font-style:normal;color:var(--muted)}
+.chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--muted);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);min-width:170px;display:none;z-index:2}.tip b{display:block;margin-bottom:3px}.tip div{display:flex;justify-content:space-between;gap:12px;align-items:center}.tip i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px}
+.table-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:12px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}thead th{color:var(--muted);font-weight:500}tbody tr:last-child td{border-bottom:0}td small{display:block;color:var(--muted);font-size:11px}.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}.up{color:var(--up)}.down{color:var(--down)}
+.empty{padding:40px 0;text-align:center;color:var(--muted)}
+dl.defs{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:13px;margin:0}dl.defs dt{font-weight:600}dl.defs dd{margin:0;color:var(--muted)}
+@media(max-width:620px){.wrap{padding:22px 14px}h1{font-size:25px}.sep{display:none}}
+</style></head><body><main class="wrap">
+<nav aria-label="대시보드 이동"><a href="overview.html">관심 지역 종합</a><a href="index.html">주간 아파트 국면판</a><a href="monthly.html">월간 주택 시장판</a><a href="trades.html">실거래·거래량·금리</a><a href="compare.html" aria-current="page">시세·실거래 비교</a></nav>
+<p class="label">KB 시세 · 한국부동산원 R-ONE · 국토부 실거래 · 아파트</p>
+<h1><span id="region-name">전국</span> <span id="measure-name">매매</span> 시세·실거래 비교</h1>
+<p class="lede">세 가지 아파트 가격 자료를 같은 지역·같은 주기로 겹쳐 봅니다. 출처마다 지수 기준과 단위가 달라, 선택한 기간의 첫 시점을 100으로 다시 맞춰 흐름만 비교합니다. 높고 낮음은 가격 수준이 아니라 기간 중 변동의 차이입니다.</p>
+<div class="controls" role="group" aria-label="비교 설정">
+ <div class="group" role="group" aria-label="주기"><span>주기</span><button type="button" data-kind="weekly">주간</button><button type="button" data-kind="monthly">월간</button></div>
+ <div class="sep"></div>
+ <div class="group" role="group" aria-label="가격"><span>가격</span><button type="button" data-measure="sale">매매</button><button type="button" data-measure="jeonse">전세</button></div>
+ <div class="sep"></div>
+ <label for="province" class="note">시·도</label><select id="province"></select>
+ <label for="district" class="note">시·군·구</label><select id="district"></select>
+ <div class="sep"></div>
+ <label for="span" class="note">기간</label><select id="span"><option value="1">최근 1년</option><option value="2">최근 2년</option><option value="3">최근 3년</option><option value="all">전체</option></select>
+</div>
+<p id="status" class="note" role="status" aria-live="polite"></p>
+<section class="card" aria-labelledby="chart-title">
+ <h2 id="chart-title" style="margin:0 0 6px;font-size:16px">가격 흐름 (기간 첫 시점 = 100)</h2>
+ <div class="legend" id="legend"></div>
+ <div class="chart" id="chart"></div>
+ <p class="note" id="chart-note"></p>
+</section>
+<section class="card" id="count-card" aria-labelledby="count-title">
+ <h2 id="count-title" style="margin:0 0 6px;font-size:16px">국토부 아파트 매매 신고 건수</h2>
+ <div class="chart" id="count"></div>
+ <p class="note">계약일 기준 신고 건수입니다. 옅은 막대는 신고 기한(계약 후 30일)이 지나지 않아 아직 늘어나는 구간입니다. 수집 누락 구간은 비워 둡니다(0건이 아님).</p>
+</section>
+<h2>출처별 변동률</h2>
+<p class="note">각 출처의 마지막 시점에서 거슬러 계산합니다. 국토부는 집계 중인 최근 구간을 빼고 마지막으로 완료된 시점 기준이며, 거래된 단지·면적 구성이 매번 달라 변동이 큽니다.</p>
+<div class="actions"><button type="button" id="csv">표시 중인 시계열 CSV</button></div>
+<div class="table-wrap"><table id="table"></table></div>
+<h2>자료 정의</h2>
+<section class="card"><dl class="defs">
+ <dt><span class="swatch" style="background:var(--s1)"></span>KB 시세</dt><dd>KB부동산이 회원 중개업소 조사로 산출한 아파트 매매·전세가격지수입니다. 주간은 월요일 기준, 월간은 월 중순 조사입니다. 시 아래 구는 시 단위로 봅니다.</dd>
+ <dt><span class="swatch" style="background:var(--s2)"></span>R-ONE</dt><dd>한국부동산원 전국주택가격동향조사의 아파트 매매·전세가격지수입니다(표본 조사). 주간은 그 주 월요일 기준입니다. 2026년 통합된 전남광주 지역은 광주·전남으로 나눠 봅니다.</dd>
+ <dt><span class="swatch" style="background:var(--s3)"></span>국토부 실거래</dt><dd>신고된 아파트 매매 계약의 ㎡당 가격 중위값(만원)입니다. 지수가 아니라 그 기간에 거래된 집들의 값이어서 구성에 따라 출렁입니다. 거래가 <span id="min-sample">10</span>건 미만인 기간은 가격을 비웁니다. 전세는 실거래 비교에서 제외했습니다(관심 지역 종합의 임대차 추이 참고).</dd>
+ <dt>호가와의 차이</dt><dd>세 자료 모두 현재 매물 호가가 아닙니다. KB·R-ONE은 조사 시세, 국토부는 신고된 실거래가입니다.</dd>
+</dl></section>
+<h2>자료 기준일</h2>
+<div class="table-wrap"><table id="sources"></table></div>
+<p class="note" id="run-status" role="status" aria-live="polite">지금 수집 상태 확인 중…</p>
+<p class="note" id="generated"></p>
+</main>
+<div class="tip" id="tip" role="presentation"></div>
+<script>
+/*ANALYSIS*/
+/*RUN_STATUS*/
+RunStatus.load(document.getElementById('run-status'));
+const D=/*DATA*/;
+const A=CompareAnalysis,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SRC=[{id:'kb',name:'KB 시세',color:'var(--s1)'},{id:'rone',name:'R-ONE',color:'var(--s2)'},{id:'molit',name:'국토부 실거래',color:'var(--s3)'}];
+const KIND={weekly:'주간',monthly:'월간'},MEASURE={sale:'매매',jeonse:'전세'};
+const S={kind:'weekly',measure:'sale',province:'전국',district:'',span:'1',hidden:new Set()};
+const fmt=(v,d=1)=>A.valid(v)?v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const pct=v=>A.valid(v)?'<span class="'+(v>0?'up':v<0?'down':'')+'">'+(v>0?'+':'')+fmt(v,2)+'%</span>':'–';
+const regionKey=()=>S.district?S.province+'|'+S.district:S.province;
+const regionLabel=()=>S.district?S.province+' '+S.district:S.province;
+function readHash(){const h=new URLSearchParams(location.hash.slice(1));if(KIND[h.get('kind')])S.kind=h.get('kind');if(MEASURE[h.get('m')])S.measure=h.get('m');if(['1','2','3','all'].includes(h.get('span')))S.span=h.get('span');const r=h.get('r');if(r){const [p,d]=r.split('|');if(D.regions.top.includes(p)){S.province=p;S.district=d&&(D.regions.children[p]||[]).includes(d)?d:'';}}}
+function writeHash(){history.replaceState(null,'','#'+new URLSearchParams({kind:S.kind,m:S.measure,r:regionKey(),span:S.span}).toString());}
+function fillProvince(){$('#province').innerHTML=D.regions.top.map(p=>'<option'+(p===S.province?' selected':'')+'>'+esc(p)+'</option>').join('');fillDistrict();}
+function fillDistrict(){const kids=D.regions.children[S.province]||[];$('#district').innerHTML='<option value="">'+(kids.length?'전체':'하위 지역 없음')+'</option>'+kids.map(d=>'<option'+(d===S.district?' selected':'')+'>'+esc(d)+'</option>').join('');$('#district').disabled=!kids.length;}
+// 현재 설정의 출처별 시계열 (축에 맞추기 전)
+function series(){
+ const key=regionKey(),out=[];
+ for(const s of SRC){
+  const src=D[S.kind][s.id];
+  if(s.id==='molit'&&S.measure!=='sale'){out.push({...s,off:'전세 실거래는 이 비교에서 제외'});continue;}
+  if(!src){out.push({...s,off:'자료 없음(수집 전)'});continue;}
+  const values=s.id==='molit'?src.ppa?.[key]:src[S.measure]?.[key];
+  if(!values){out.push({...s,off:'이 지역 자료 없음',src});continue;}
+  // 국토부 주간 중위가격은 표본이 적어 4주 평균으로 다듬는다(4주 중 3주 이상 값이 있을 때).
+  const smooth=s.id==='molit'&&S.kind==='weekly';
+  out.push({...s,name:smooth?s.name+' (4주 평균)':s.name,src,dates:src.dates,values:smooth?A.moving(values,4,3):values});
+ }
+ return out;
+}
+function render(){
+ writeHash();
+ $$('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===S.kind));
+ $$('[data-measure]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.measure===S.measure));
+ $('#span').value=S.span;$('#region-name').textContent=regionLabel();$('#measure-name').textContent=KIND[S.kind]+' '+MEASURE[S.measure];
+ const list=series(),live=list.filter(s=>s.values),shown=live.filter(s=>!S.hidden.has(s.id));
+ const ax=A.axis(live.map(s=>s.dates));
+ const from=A.rangeStart(ax,S.kind,S.span==='all'?'all':Number(S.span));
+ const view=ax.filter(d=>d>=from);
+ live.forEach(s=>{s.raw=A.onAxis(s.dates,s.values,view);s.re=A.rebase(view,s.raw,from);});
+ $('#legend').innerHTML=list.map(s=>s.off?'<span><i style="background:'+s.color+';opacity:.35"></i>'+esc(s.name)+' <em>· '+esc(s.off)+'</em></span>':
+  '<button type="button" class="key" data-src="'+s.id+'" aria-pressed="'+!S.hidden.has(s.id)+'" title="선 보이기·숨기기"><i style="background:'+s.color+'"></i>'+esc(s.name)+(s.re?.baseDate&&s.re.baseDate!==view[0]?' <em>· '+esc(s.re.baseDate)+'부터</em>':'')+'</button>').join('');
+ $$('#legend [data-src]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.src;S.hidden.has(id)?S.hidden.delete(id):S.hidden.add(id);render();}));
+ const molit=live.find(s=>s.id==='molit'),partial=molit?.src?.partial_from;
+ drawLines($('#chart'),view,shown,partial);
+ const notes=[];if(!live.length)notes.push('선택한 지역·주기에 표시할 자료가 없습니다.');
+ if(live.some(s=>s.re.baseDate&&s.re.baseDate!==view[0]))notes.push('출처마다 자료 시작이 달라, 각 선은 자기 첫 값이 있는 시점을 100으로 맞췄습니다.');
+ if(molit&&partial)notes.push('국토부 선의 점선 구간('+partial+' 이후)은 신고가 아직 들어오는 중이라 바뀔 수 있습니다.');
+ if(S.kind==='weekly'&&molit)notes.push('국토부 주간 값은 표본이 적어 직전 4주 평균으로 다듬었으며, 그래도 출렁임이 큽니다. 흐름은 월간과 함께 보세요.');
+ if(S.hidden.size)notes.push('범례에서 숨긴 선은 그래프에서만 빠지고 표에는 남습니다.');
+ $('#chart-note').textContent=notes.join(' ');
+ const countSrc=D[S.kind].molit,counts=countSrc?.n?.[regionKey()];
+ $('#count-card').hidden=S.measure!=='sale'||!counts;
+ if(counts)drawBars($('#count'),view,A.onAxis(countSrc.dates,counts,view),countSrc.partial_from);
+ renderTable(list,view);
+ $('#status').textContent=live.length?KIND[S.kind]+' · '+view[0]+' ~ '+view[view.length-1]+' · '+live.length+'개 출처':'';
+ S.cache={list,view};
+}
+const W=1000,H=360,P={l:46,r:16,t:12,b:28};
+function scaleX(view){const n=Math.max(1,view.length-1);return i=>P.l+(W-P.l-P.r)*i/n;}
+function ticks(lo,hi,n=5){const span=hi-lo||1,step0=span/n,mag=10**Math.floor(Math.log10(step0)),step=[1,2,2.5,5,10].map(k=>k*mag).find(s=>s>=step0);const out=[];for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)out.push(+v.toFixed(6));return out;}
+function dateTicks(view){const n=view.length,want=Math.min(8,n),step=Math.max(1,Math.round(n/want));const out=[];for(let i=0;i<n;i+=step)out.push(i);return out;}
+function drawLines(el,view,live,partial){
+ const vals=live.flatMap(s=>s.re.values).filter(A.valid);
+ if(!view.length||!vals.length){el.innerHTML='<p class="empty">표시할 자료가 없습니다.</p>';return;}
+ let lo=Math.min(100,...vals),hi=Math.max(100,...vals);const pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;
+ const x=scaleX(view),y=v=>P.t+(H-P.t-P.b)*(1-(v-lo)/(hi-lo));
+ let g='';
+ const pi=partial?view.findIndex(d=>d>=partial):-1;
+ if(pi>=0)g+='<rect x="'+x(pi)+'" y="'+P.t+'" width="'+(W-P.r-x(pi))+'" height="'+(H-P.t-P.b)+'" fill="var(--band)"/><text x="'+(x(pi)+4)+'" y="'+(P.t+12)+'">국토부 집계 중</text>';
+ for(const t of ticks(lo,hi))g+='<line x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+y(t)+'" y2="'+y(t)+'" stroke="'+(t===100?'var(--axis)':'var(--grid)')+'" stroke-width="1"/><text x="'+(P.l-6)+'" y="'+(y(t)+4)+'" text-anchor="end">'+fmt(t,t%1?1:0)+'</text>';
+ for(const i of dateTicks(view))g+='<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(S.kind==='weekly'?view[i].slice(2):view[i])+'</text>';
+ for(const s of live){
+  // 값이 빈 시점은 선을 끊는다. 국토부 집계 중 구간으로 들어가는 선분은 점선.
+  let solid='',dash='',prev=null;
+  s.re.values.forEach((v,i)=>{if(!A.valid(v)){prev=null;return;}const pt=x(i).toFixed(1)+','+y(v).toFixed(1);
+   if(prev){const seg=' M'+prev+' L'+pt;if(s.id==='molit'&&pi>=0&&i>=pi)dash+=seg;else solid+=seg;}else solid+=' M'+pt;prev=pt;});
+  g+='<path d="'+solid+'" fill="none" stroke="'+s.color+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  if(dash)g+='<path d="'+dash+'" fill="none" stroke="'+s.color+'" stroke-width="2" stroke-dasharray="4 4"/>';
+  const end=A.latest(view,s.re.values);if(end)g+='<circle cx="'+x(end.i)+'" cy="'+y(end.value)+'" r="4" fill="'+s.color+'" stroke="var(--surface)" stroke-width="2"/>';
+ }
+ g+='<line id="cross" y1="'+P.t+'" y2="'+(H-P.b)+'" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>';
+ el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(regionLabel()+' '+MEASURE[S.measure]+' 가격 흐름, 기간 첫 시점 100 기준. 수치는 아래 표에 있습니다.')+'">'+g+'<rect x="'+P.l+'" y="'+P.t+'" width="'+(W-P.l-P.r)+'" height="'+(H-P.t-P.b)+'" fill="transparent" id="hit"/></svg>';
+ const svg=el.querySelector('svg'),hit=el.querySelector('#hit'),cross=el.querySelector('#cross'),tip=$('#tip');
+ const move=ev=>{const r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)/r.width*W,n=Math.max(1,view.length-1),i=Math.max(0,Math.min(view.length-1,Math.round((px-P.l)/(W-P.l-P.r)*n)));
+  cross.setAttribute('x1',x(i));cross.setAttribute('x2',x(i));cross.setAttribute('visibility','visible');
+  tip.innerHTML='<b>'+esc(view[i])+(pi>=0&&i>=pi?' · 국토부 집계 중':'')+'</b>'+live.map(s=>'<div><span><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span><span>'+fmt(s.re.values[i])+(A.valid(s.raw[i])?' <small style="color:var(--muted)">('+(s.id==='molit'?fmt(s.raw[i],0)+'만원/㎡':fmt(s.raw[i],1))+')</small>':'')+'</span></div>').join('');
+  tip.style.display='block';const tw=tip.offsetWidth,left=ev.pageX+14+tw>window.scrollX+innerWidth?ev.pageX-14-tw:ev.pageX+14;tip.style.left=left+'px';tip.style.top=(ev.pageY+12)+'px';};
+ hit.addEventListener('pointermove',move);hit.addEventListener('pointerleave',()=>{tip.style.display='none';cross.setAttribute('visibility','hidden');});
+}
+function drawBars(el,view,counts,partial){
+ const vals=counts.filter(A.valid);if(!vals.length){el.innerHTML='<p class="empty">표시할 건수가 없습니다.</p>';return;}
+ const h=170,hi=Math.max(...vals)*1.08||1,x=scaleX(view),bw=Math.max(1,(W-P.l-P.r)/Math.max(1,view.length)-2),y=v=>P.t+(h-P.t-P.b)*(1-v/hi);
+ let g='';for(const t of ticks(0,hi,3))g+='<line x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+y(t)+'" y2="'+y(t)+'" stroke="'+(t===0?'var(--axis)':'var(--grid)')+'"/><text x="'+(P.l-6)+'" y="'+(y(t)+4)+'" text-anchor="end">'+fmt(t,0)+'</text>';
+ for(const i of dateTicks(view))g+='<text x="'+x(i)+'" y="'+(h-8)+'" text-anchor="middle">'+esc(S.kind==='weekly'?view[i].slice(2):view[i])+'</text>';
+ counts.forEach((v,i)=>{if(!A.valid(v)||v<=0)return;const top=y(v),part=partial&&view[i]>=partial;g+='<rect x="'+(x(i)-bw/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+(y(0)-top).toFixed(1)+'" rx="'+Math.min(2,bw/2)+'" fill="var(--s3)" opacity="'+(part?.35:1)+'"><title>'+esc(view[i]+' '+fmt(v,0)+'건'+(part?' (집계 중)':''))+'</title></rect>';});
+ el.innerHTML='<svg viewBox="0 0 '+W+' '+h+'" role="img" aria-label="국토부 아파트 매매 신고 건수 막대 그래프">'+g+'</svg>';
+}
+function renderTable(list,view){
+ const lags=A.LAGS[S.kind];
+ let html='<thead><tr><th>출처</th><th>마지막 시점</th><th>값</th>'+lags.map(l=>'<th>'+l[1]+'</th>').join('')+'<th>표시 기간</th></tr></thead><tbody>';
+ for(const s of list){
+  if(!s.values){html+='<tr><td><span class="swatch" style="background:'+s.color+'"></span>'+esc(s.name)+'</td><td colspan="'+(lags.length+3)+'" style="text-align:left;color:var(--muted)">'+esc(s.off)+'</td></tr>';continue;}
+  const until=s.id==='molit'?s.src.partial_from:null,end=A.latest(s.dates,s.values,until);
+  const fromBase=s.re?.baseDate&&end?(end.value/s.re.base-1)*100:null;
+  const unit=s.id==='molit'?'만원/㎡':'지수';
+  html+='<tr><td><span class="swatch" style="background:'+s.color+'"></span>'+esc(s.name)+'</td><td>'+esc(end?.date||'–')+(s.id==='molit'&&until?'<small>집계 완료 기준</small>':'')+'</td><td>'+(end?fmt(end.value,s.id==='molit'?0:2)+'<small>'+unit+'</small>':'–')+'</td>'+
+   lags.map(([n])=>{const c=A.change(s.dates,s.values,S.kind,n,until);return '<td>'+pct(c?.value)+'</td>';}).join('')+
+   '<td>'+pct(fromBase)+(s.re?.baseDate?'<small>'+esc(s.re.baseDate)+' 대비</small>':'')+'</td></tr>';
+ }
+ const kb=list.find(s=>s.id==='kb'&&s.values),ro=list.find(s=>s.id==='rone'&&s.values);
+ const end=kb&&ro?A.commonEnd(kb,ro):null;
+ if(end){
+  // 두 출처의 마지막 시점이 다를 수 있어 공통 마지막 시점까지로 맞춰 비교한다.
+  const until=A.shift(end,S.kind,1);
+  const diff=lags.map(([n])=>{const a=A.change(kb.dates,kb.values,S.kind,n,until),b=A.change(ro.dates,ro.values,S.kind,n,until);return A.valid(a?.value)&&A.valid(b?.value)?a.value-b.value:null;});
+  html+='<tr><td>KB − R-ONE 차이</td><td colspan="2" style="color:var(--muted);text-align:left">변동률 차이(%p)<small>공통 마지막 시점 '+esc(end)+' 기준</small></td>'+diff.map(v=>'<td>'+(A.valid(v)?(v>0?'+':'')+fmt(v,2)+'%p':'–')+'</td>').join('')+'<td></td></tr>';
+ }
+ $('#table').innerHTML=html+'</tbody>';
+}
+function renderSources(){
+ const rows=[];for(const kind of ['weekly','monthly'])for(const s of SRC){const src=D[kind][s.id];rows.push('<tr><td><span class="swatch" style="background:'+s.color+'"></span>'+esc(s.name)+' '+KIND[kind]+'</td><td>'+esc(src?.asof||'자료 없음')+'</td><td>'+esc(src?.collected||(s.id==='kb'&&src?'수집일 기록 없음(드라이브 파일)':'–'))+'</td><td style="text-align:left">'+esc(src?.source||'')+'</td></tr>');}
+ $('#sources').innerHTML='<thead><tr><th>자료</th><th>마지막 시점</th><th>수집일</th><th style="text-align:left">원자료</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
+ $('#generated').textContent='화면 생성 '+D.generated+' · 비교 시작 '+D.start+' · 자료 시점과 수집일은 다릅니다.';
+}
+$('#csv').addEventListener('click',()=>{const {list,view}=S.cache||{};if(!view)return;const live=list.filter(s=>s.values);
+ const rows=[['시점',...live.flatMap(s=>[s.name+' 원값',s.name+' 기간첫시점=100'])]];view.forEach((d,i)=>rows.push([d,...live.flatMap(s=>[s.raw[i]??'',A.valid(s.re.values[i])?s.re.values[i].toFixed(3):''])]));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([A.csv(rows)],{type:'text/csv'}));a.download='시세실거래비교_'+regionLabel().replace(/\s/g,'_')+'_'+KIND[S.kind]+'_'+MEASURE[S.measure]+'.csv';a.click();URL.revokeObjectURL(a.href);});
+$$('[data-kind]').forEach(b=>b.addEventListener('click',()=>{S.kind=b.dataset.kind;render();}));
+$$('[data-measure]').forEach(b=>b.addEventListener('click',()=>{S.measure=b.dataset.measure;render();}));
+$('#province').addEventListener('change',e=>{S.province=e.target.value;S.district='';fillDistrict();render();});
+$('#district').addEventListener('change',e=>{S.district=e.target.value;render();});
+$('#span').addEventListener('change',e=>{S.span=e.target.value;render();});
+$('#min-sample').textContent=D.weekly.molit?.min_sample||D.monthly.molit?.min_sample||10;
+readHash();fillProvince();renderSources();render();
+</script></body></html>

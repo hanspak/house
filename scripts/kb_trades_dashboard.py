@@ -25,6 +25,7 @@ from trade_analysis import (aggregate_profiles, trade_recovery, source_dates,
 from overview_data import save as save_overview
 import trade_signals
 from data_revisions import save_published
+from compare_data import molit_series
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOW_PRICES = [10000, 15000, 20000]  # 만원: 1억, 1.5억, 2억 (목록에 담는 최대치는 2억)
@@ -124,6 +125,8 @@ def build(fetch=True, drive=False):
     data['recovery'] = trade_recovery(extra.get('apt_trades'), data['partial_from'])
     data['sources'] = source_dates(data)
     data['signals'] = trade_signals.build(tr, districts())
+    # 시세·실거래 비교 화면(compare.html)용 주간·월간 집계. 원자료는 수집 작업에서만 있으므로 게시용 집계에 함께 저장한다.
+    data['compare_trades'] = molit_series(tr, districts(), data['partial_from'])
     if not data['failed']:
         save_snapshot(data, os.path.join(ROOT, 'cache', 'published', 'trades.json.gz'))
     return render(data)
@@ -178,8 +181,9 @@ def render(data):
     data = dict(data)
     extra = data.get('extra', {})
     data['extra'] = {k: v for k, v in extra.items() if k not in BUYER_FEEDS}
-    save_overview('trades', {k: data[k] for k in ('months', 'collected', 'partial_from', 'agg', 'extra', 'recovery', 'sources', 'revision_history') if k in data}, ROOT)
-    data.pop('revision_history', None)  # 이력은 종합 화면의 별도 JSON에서만 읽는다.
+    save_overview('trades', {k: data[k] for k in ('months', 'collected', 'partial_from', 'agg', 'extra', 'recovery', 'sources', 'revision_history', 'compare_trades') if k in data}, ROOT)
+    data.pop('revision_history', None)
+    data.pop('compare_trades', None)  # 비교 화면에서만 쓴다.  # 이력은 종합 화면의 별도 JSON에서만 읽는다.
     profiles = data.pop('profiles', {})
     out_dir = os.path.join(ROOT, 'dashboard')
     asset_dir = os.path.join(out_dir, 'trades-data')
