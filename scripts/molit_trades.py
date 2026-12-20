@@ -206,6 +206,7 @@ def collect(months=24, workers=4, cached_only=False, upgrade_limit=1500, time_bu
                 previous = json.load(f)
             save_cached_rows(ROOT, 'trades', kind, lawd, ym, previous, path)
         rows = fetch(key, kind, lawd, ym)
+        breaker.success()  # 실제 API 응답만 연결 실패 횟수를 되돌린다(캐시 작업은 세지 않음).
         save_rows(ROOT, 'trades', kind, lawd, ym, rows)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path + '.part', "w", encoding="utf-8") as f:
@@ -233,9 +234,7 @@ def collect(months=24, workers=4, cached_only=False, upgrade_limit=1500, time_bu
                 errors[job] = stop
                 return job, None
         try:
-            result = one(job)
-            breaker.success()
-            return result
+            return one(job)
         except Exception as e:  # 한 달치가 실패해도 나머지는 계속 (끝에 한 번 더, 그래도 안 되면 다음 실행 때 다시 받음)
             errors[job] = type(e).__name__
             breaker.failure(e)

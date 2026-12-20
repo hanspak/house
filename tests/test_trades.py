@@ -95,7 +95,7 @@ class CollectionTests(unittest.TestCase):
              patch.object(collector, 'RETRY_PAUSE', 0), \
              patch.object(collector, 'fetch', side_effect=fetch) as api:
             path = Path(collector.CACHE) / 'apt/11110_202608.json'
-            path.parent.mkdir(parents=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps([row(10000)] * 2))
             # 이전 형식 캐시 다시 받기는 test_trade_signals에서 확인
             return collector.collect(2, upgrade_limit=0, **kwargs), api.call_count
@@ -144,6 +144,22 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(calls, 3)  # 3건 연달아 실패한 뒤 남은 요청과 재수집은 하지 않는다
             self.assertEqual(result['failed'], 17)
             self.assertEqual(len(result['trades']['apt']['서울|종로구']), 2)  # 캐시는 그대로 사용
+
+    def test_cached_jobs_between_failures_do_not_reset_breaker(self):
+        # 2026-12-20 실행: 캐시 작업이 섞여 있어 연결 실패 횟수가 매번 0으로 돌아가 50분을 헛돌았다.
+        def fetch(key, kind, lawd, ym):
+            raise urllib.error.URLError('timed out')
+        # 작업 순서는 지역 → 월 → 유형이라 지역마다 캐시 3건(202608) 뒤에 API 3건(202609)이 온다.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(collector, 'CONNECT_FAIL_LIMIT', 4):
+            cache = Path(tmp) / 'cache/molit'
+            for kind in collector.TYPES:
+                for lawd in self.REGIONS:
+                    path = cache / kind / f'{lawd}_202608.json'
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps([row(10000)]))
+            result, calls = self.run_collect(fetch, tmp, workers=1)
+            self.assertEqual(calls, 4)  # 첫 지역 3건 + 둘째 지역 1건에서 멈춘다
+            self.assertEqual(result['failed'], len(self.REGIONS) * len(collector.TYPES))  # 202609 전부
 
     def test_dropped_connections_and_http_errors_do_not_trip_breaker(self):
         breaker = collector.ConnectBreaker(limit=2)
