@@ -170,7 +170,7 @@ jobs:
     needs: deploy
     if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish_only && inputs.retry != 'housing'))
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 95
     outputs:
       unreachable: ${{ steps.probe.outputs.reachable == 'false' }}
     concurrency:
@@ -194,7 +194,7 @@ jobs:
           key: molit-${{ github.run_id }}
           restore-keys: molit-
 
-      - name: 전국 실거래 갱신 (최대 45분)
+      - name: 전국 실거래 갱신 (최대 60분)
         id: collect
         continue-on-error: true
         env:
@@ -202,8 +202,9 @@ jobs:
           MOLIT_API_ATTEMPTS: "4"
         # 서버가 연결을 자주 끊어(RemoteDisconnected) 요청마다 최대 4번, 점점 길게 쉬며 다시 시도한다.
         # 동시 8개는 2026-12-17 실행에서 30분 안에 끝나지 않아 12개로 유지한다.
-        # 40분이 지나면 새 요청을 멈춰 45분 제한 안에 결과(누락 표시 포함)를 남긴다. 실패분은 스크립트가 끝에 한 번 더 받는다.
-        run: python -u scripts/collection_runs.py --name trades --timeout 2700 --result cache/trades.json -- python -u scripts/molit_trades.py --workers 12 --upgrade-limit 6000 --time-budget 2400
+        # 50분이 지나면 새 요청을 멈춰 60분 제한 안에 결과(누락 표시 포함)를 남긴다. 실패분은 스크립트가 끝에 한 번 더 받는다.
+        # 2026-12-19·20 정기 수집이 37~39분(본 수집 33~34분 + 재수집 4분)으로 40분 예산에 가까워 50분으로 늘렸다.
+        run: python -u scripts/collection_runs.py --name trades --timeout 3600 --result cache/trades.json -- python -u scripts/molit_trades.py --workers 12 --upgrade-limit 6000 --time-budget 3000
 
       - name: 실패 시 국토부 API 서버 접속 확인
         id: probe
