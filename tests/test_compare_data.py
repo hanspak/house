@@ -145,6 +145,25 @@ class RonePricesTests(unittest.TestCase):
         self.assertEqual(feed['dates'][-1], '2026-12-14')
         self.assertGreater(feed['dates'][0], '2025-12-01')
 
+    def test_backfill_failure_keeps_recent_window(self):
+        calls = []
+
+        def fake(key, kind, measure, lo, hi):
+            calls.append(lo)
+            if len(calls) > 2:
+                raise TimeoutError()
+            return self.feed_rows(kind, lo, hi)
+        with patch.object(rone_prices, 'fetch', side_effect=fake), patch('builtins.print'):
+            feed = rone_prices.collect_kind('k', 'weekly', None, dt.date(2026, 12, 16), deadline=float('inf'))
+        self.assertTrue(rone_prices.valid_period('weekly', feed))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(feed['dates'][-1], '2026-12-14')
+
+    def test_recent_window_failure_raises(self):
+        with patch.object(rone_prices, 'fetch', side_effect=TimeoutError()):
+            with self.assertRaises(TimeoutError):
+                rone_prices.collect_kind('k', 'weekly', None, dt.date(2026, 12, 16), deadline=float('inf'))
+
     def test_refresh_keeps_history_and_overwrites_recent_values(self):
         previous = {'dates': ['2026-10', '2026-11'], 'sale': {'전국': [1.0, 2.0], '서울': [1.0, 2.0]},
                     'jeonse': {'전국': [1.0, 2.0], '서울': [1.0, 2.0]}}

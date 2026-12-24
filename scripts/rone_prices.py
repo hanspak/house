@@ -165,8 +165,16 @@ def collect_kind(key, kind, previous, today, deadline):
     fetched = 0
     while windows:
         lo, hi = windows.pop(0)
-        for measure in ('sale', 'jeonse'):
-            for k, series in fetch(key, kind, measure, lo, hi).items():
+        try:
+            got = {measure: fetch(key, kind, measure, lo, hi) for measure in ('sale', 'jeonse')}
+        except Exception as error:
+            if not fetched:
+                raise  # 최근 구간을 못 받으면 이번 수집은 실패(이전 자료 유지)
+            # 과거 채우기 구간은 그때까지 받은 자료를 지키고 다음 실행에서 이어 받는다.
+            print(f'R-ONE {kind}: 과거 구간 {label(kind, lo)}~{label(kind, hi)} 받기 실패({type(error).__name__}), 다음 실행에서 이어 받음', flush=True)
+            break
+        for measure, rows in got.items():
+            for k, series in rows.items():
                 maps[measure].setdefault(k, {}).update(series)
         fetched += 1
         earliest = min(earliest, lo)

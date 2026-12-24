@@ -107,7 +107,7 @@ class CollectionTests(unittest.TestCase):
             return [row(10000, ym[:4] + '-' + ym[4:])] * 2
         with tempfile.TemporaryDirectory() as tmp:
             result, calls = self.run_collect(fetch, tmp)
-            self.assertEqual(calls, 18)  # 17건 + 계속 실패하는 1건의 재수집
+            self.assertEqual(calls, 19)  # 17건 + 계속 실패하는 1건의 재수집 2차례
             self.assertEqual(len(result['trades']['apt']['서울|종로구']), 4)
             self.assertEqual(result['missing']['apt']['부산|중구'], ['2026-09'])
             self.assertEqual(result['failed'], 1)
@@ -144,6 +144,20 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(calls, 3)  # 3건 연달아 실패한 뒤 남은 요청과 재수집은 하지 않는다
             self.assertEqual(result['failed'], 17)
             self.assertEqual(len(result['trades']['apt']['서울|종로구']), 2)  # 캐시는 그대로 사용
+
+    def test_second_retry_round_recovers_what_the_first_missed(self):
+        tries = []
+
+        def fetch(key, kind, lawd, ym):
+            if (kind, lawd, ym) == ('rh', '26110', '202609'):
+                tries.append(1)
+                if len(tries) < 3:  # 본 수집·1차 재수집 실패, 2차에서 성공
+                    raise ConnectionError('RemoteDisconnected')
+            return [row(10000, ym[:4] + '-' + ym[4:])] * 2
+        with tempfile.TemporaryDirectory() as tmp:
+            result, calls = self.run_collect(fetch, tmp)
+            self.assertEqual(calls, 19)
+            self.assertEqual(result['failed'], 0)
 
     def test_cached_jobs_between_failures_do_not_reset_breaker(self):
         # 2026-12-20 실행: 캐시 작업이 섞여 있어 연결 실패 횟수가 매번 0으로 돌아가 50분을 헛돌았다.

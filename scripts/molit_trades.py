@@ -45,6 +45,8 @@ REQUEST_LOCK = threading.Lock()
 NEXT_REQUEST = {}
 RETRY_PAUSE = 60  # 본 수집 뒤 실패분을 다시 받기 전 쉬는 시간(초)
 RETRY_WORKERS = 2  # 실패분 재수집은 연결을 적게 열어 서버의 연결 끊김을 줄인다
+# 재수집 차수. 1차 재수집 뒤에도 1~2건이 남아 게시를 막는 날이 있어(2026-12-21·23) 남은 것만 쉬는 시간을 두 배로 한 번 더 받는다.
+RETRY_ROUNDS = 2
 
 
 def backoff(error, attempt):
@@ -263,16 +265,19 @@ def collect(months=24, workers=4, cached_only=False, upgrade_limit=1500, time_bu
             if i % 500 == 0:
                 print(f"실거래 수집 진행: {i}/{len(jobs)} (실패 {len(errors)}건)", flush=True)
     # 서버가 연결을 끊는 일시적 실패가 많아, 실패분만 잠시 쉬었다가 연결을 적게 열어 한 번 더 받는다.
-    retry = [job for job in jobs if results[job] is None]
-    if retry and not cached_only and not over_budget() and not breaker.tripped:
-        print(f"실패 {len(retry)}건을 {RETRY_PAUSE}초 뒤 동시 {RETRY_WORKERS}개로 다시 받습니다.", flush=True)
-        time.sleep(RETRY_PAUSE)
+    for round_no in range(1, RETRY_ROUNDS + 1):
+        retry = [job for job in jobs if results[job] is None]
+        if not retry or cached_only or over_budget() or breaker.tripped:
+            break
+        pause = RETRY_PAUSE * round_no
+        print(f"실패 {len(retry)}건을 {pause}초 뒤 동시 {RETRY_WORKERS}개로 다시 받습니다({round_no}차).", flush=True)
+        time.sleep(pause)
         for job in retry:
             errors.pop(job, None)
         with ThreadPoolExecutor(max_workers=min(workers, RETRY_WORKERS)) as ex:
             for job, rows in ex.map(safe, retry):
                 results[job] = rows
-        print(f"재수집 결과: {len(retry) - len(errors)}건 성공, {len(errors)}건 실패", flush=True)
+        print(f"재수집 결과({round_no}차): {len(retry) - len(errors)}건 성공, {len(errors)}건 실패", flush=True)
     # 결과는 작업 순서대로 합쳐 재수집 여부와 관계없이 중복 제거 결과가 같게 한다.
     for job in jobs:
         merge(job, results[job])

@@ -388,8 +388,13 @@ jobs:
 
   republish:
     # 수집한 자료가 다음 실행까지 기다리지 않고 바로 화면에 반영되도록, 수집 없이 게시만 하는 실행을 띄운다.
+    # 접속 실패로 재수집 실행(retry-collection)이 뜨는 경우에는 그 실행이 시작하며 게시하므로 띄우지 않는다.
+    # 두 실행이 동시에 뜨면 게시(pages) 동시 실행 제한으로 재수집 실행의 게시 단계가 취소된다(2026-12-24).
     needs: [refresh, housing]
-    if: always() && (needs.refresh.result == 'success' || needs.housing.result == 'success')
+    if: >-
+      always() && (needs.refresh.result == 'success' || needs.housing.result == 'success')
+      && !((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.retry == 'none'))
+      && (needs.refresh.outputs.unreachable == 'true' || needs.housing.outputs.unreachable == 'true'))
     runs-on: ubuntu-latest
     permissions:
       actions: write
